@@ -10,14 +10,8 @@ const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/;
 const OPTIONAL_EMBED_PARAMS = ["start", "end", "list"] as const;
 
 /**
- * Set when the viewer starts YouTube sign-in from this webview.
- * pageshow reads it after they come back so the embed reloads with the new cookie.
- */
-export const YOUTUBE_AUTH_RETURN_KEY = "apb-youtube-auth-return";
-
-/**
  * Delegated to the YouTube iframe.
- * `storage-access` lets the embed read the cookie set by an in-window sign-in.
+ * `storage-access` lets the embed use its own cookie partition inside this frame.
  * `identity-credentials-get` lets Google use FedCM inside the frame instead of a popup.
  * The default for identity-credentials-get is same-origin only, so the parent must delegate it.
  */
@@ -79,47 +73,6 @@ export function buildYouTubeEmbedUrl(request: YouTubeEmbedRequest): string {
   }
 
   return embed.toString();
-}
-
-/**
- * Full YouTube watch page for this embed.
- * The /embed/ URL is only valid inside an iframe that sends our Referer.
- * Opened on its own, that URL is YouTube Error 153 ("Video player configuration error").
- */
-export function buildYouTubeWatchUrl(embedUrl: string): string {
-  const videoId = readYouTubeVideoId(embedUrl);
-  const source = parseAbsoluteUrl(embedUrl, "embed URL");
-  const watch = new URL("https://www.youtube.com/watch");
-  watch.searchParams.set("v", videoId);
-
-  const start = source.searchParams.get("start");
-  if (start !== null) {
-    if (!/^[0-9]+$/.test(start)) {
-      throw new Error(
-        `[youtube-player] Invalid start "${start}" on "${embedUrl}". Expected a whole number of seconds.`
-      );
-    }
-    watch.searchParams.set("t", `${start}s`);
-  }
-  const list = source.searchParams.get("list");
-  if (list !== null) {
-    if (!/^[A-Za-z0-9_-]+$/.test(list)) {
-      throw new Error(
-        `[youtube-player] Invalid list "${list}" on "${embedUrl}". Expected a YouTube playlist id.`
-      );
-    }
-    watch.searchParams.set("list", list);
-  }
-  return watch.toString();
-}
-
-/**
- * Where the in-window YouTube button navigates.
- * This is the watch page, not accounts.google.com and not /embed/.
- * Google's continue target was the embed URL, which has no parent frame and returns Error 153.
- */
-export function buildYouTubeInWindowSignInUrl(embedUrl: string): string {
-  return buildYouTubeWatchUrl(embedUrl);
 }
 
 function parseAbsoluteUrl(value: string, label: string): URL {
