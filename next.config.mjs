@@ -12,6 +12,11 @@ const nextConfig = {
             key: 'Permissions-Policy',
             value: buildEmbedPermissionsPolicy(),
           },
+          {
+            // YouTube Error 153 is a missing Referer. Same-origin would strip it on the embed request.
+            key: 'Referrer-Policy',
+            value: 'strict-origin-when-cross-origin',
+          },
         ],
       },
     ];

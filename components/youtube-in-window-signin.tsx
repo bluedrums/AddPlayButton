@@ -14,9 +14,8 @@ interface YouTubeInWindowSignInProps {
 const SIGN_IN_STILL_HERE_MS = 4000
 
 /**
- * Starts YouTube sign-in in this webview.
- * An anchor or window.open is handed to the Farcaster host, which opens the system browser.
- * The system browser cookie jar is not the one the embedded player reads.
+ * Opens the YouTube watch page in this window.
+ * The embed URL cannot be opened on its own: YouTube answers with Error 153.
  */
 export function YouTubeInWindowSignIn({
   embedUrl,
@@ -87,7 +86,7 @@ export function YouTubeInWindowSignIn({
       style={{ bottom: safeAreaBottom, height: gutterHeight }}
     >
       <p id="youtube-signin-hint" className="min-w-0 flex-1 text-xs leading-4 text-white/80">
-        Stays in this window. Use Back after you sign in.
+        Opens the video on YouTube. Sign in if asked, then use Back.
       </p>
       <button
         type="button"

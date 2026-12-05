@@ -82,25 +82,44 @@ export function buildYouTubeEmbedUrl(request: YouTubeEmbedRequest): string {
 }
 
 /**
- * Google sign-in as a main-frame navigation.
- * YouTube's own Sign in control uses a new window, which Farcaster opens in the system browser.
- * That browser does not share cookies with the miniapp webview, so the bot check never clears.
- * `continue` must be a YouTube URL; Google rejects every other host.
+ * Full YouTube watch page for this embed.
+ * The /embed/ URL is only valid inside an iframe that sends our Referer.
+ * Opened on its own, that URL is YouTube Error 153 ("Video player configuration error").
+ */
+export function buildYouTubeWatchUrl(embedUrl: string): string {
+  const videoId = readYouTubeVideoId(embedUrl);
+  const source = parseAbsoluteUrl(embedUrl, "embed URL");
+  const watch = new URL("https://www.youtube.com/watch");
+  watch.searchParams.set("v", videoId);
+
+  const start = source.searchParams.get("start");
+  if (start !== null) {
+    if (!/^[0-9]+$/.test(start)) {
+      throw new Error(
+        `[youtube-player] Invalid start "${start}" on "${embedUrl}". Expected a whole number of seconds.`
+      );
+    }
+    watch.searchParams.set("t", `${start}s`);
+  }
+  const list = source.searchParams.get("list");
+  if (list !== null) {
+    if (!/^[A-Za-z0-9_-]+$/.test(list)) {
+      throw new Error(
+        `[youtube-player] Invalid list "${list}" on "${embedUrl}". Expected a YouTube playlist id.`
+      );
+    }
+    watch.searchParams.set("list", list);
+  }
+  return watch.toString();
+}
+
+/**
+ * Where the in-window YouTube button navigates.
+ * This is the watch page, not accounts.google.com and not /embed/.
+ * Google's continue target was the embed URL, which has no parent frame and returns Error 153.
  */
 export function buildYouTubeInWindowSignInUrl(embedUrl: string): string {
-  readYouTubeVideoId(embedUrl);
-  const embed = new URL(embedUrl);
-  if (embed.origin !== "https://www.youtube.com") {
-    throw new Error(
-      `[youtube-player] In-window sign-in must continue to www.youtube.com, got "${embed.origin}". Rebuild the embed URL first.`
-    );
-  }
-
-  const signIn = new URL("https://accounts.google.com/ServiceLogin");
-  signIn.searchParams.set("service", "youtube");
-  signIn.searchParams.set("continue", embed.href);
-  signIn.searchParams.set("passive", "true");
-  return signIn.toString();
+  return buildYouTubeWatchUrl(embedUrl);
 }
 
 function parseAbsoluteUrl(value: string, label: string): URL {
