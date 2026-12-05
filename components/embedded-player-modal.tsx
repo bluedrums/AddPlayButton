@@ -1,7 +1,6 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect, useCallback } from "react"
-import { YouTubeInWindowSignIn } from "@/components/youtube-in-window-signin"
+import { useState, useEffect, useLayoutEffect } from "react"
 import { buildYouTubeEmbedUrl, isYouTubePlatform, YOUTUBE_IFRAME_ALLOW } from "@/lib/youtube-player"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -76,10 +75,6 @@ export function EmbeddedPlayerModal({
   const [copied, setCopied] = useState(false)
   const [isFullOverlay, setIsFullOverlay] = useState(false); // New state for full-overlay mode
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [youtubeReloadKey, setYoutubeReloadKey] = useState(0)
-  const handleYouTubeReturned = useCallback(() => {
-    setYoutubeReloadKey((key) => key + 1)
-  }, [])
   const youtubeEmbed = resolveYouTubeEmbed(isOpen, playButton.platform, playButton.embedUrl)
   const playerError = youtubeEmbed?.error ?? null
 
@@ -359,10 +354,7 @@ export function EmbeddedPlayerModal({
   }
 
   const playerSrc = youtubeEmbed ? youtubeEmbed.embedUrl : playButton.embedUrl
-  // YouTube needs a row under the video for in-window sign-in. That control has to live
-  // outside the iframe: the bot-check button inside the frame opens the system browser.
-  const youtubeGutter = 76
-  const controlGutterBottom = youtubeEmbed ? youtubeGutter : isVideoEmbedPlatform(playButton.platform) ? 56 : 10
+  const controlGutterBottom = isVideoEmbedPlatform(playButton.platform) ? 56 : 10
   const iframeAllow = youtubeEmbed ? YOUTUBE_IFRAME_ALLOW : "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
 
   return (
@@ -439,7 +431,7 @@ export function EmbeddedPlayerModal({
                 </div>
               ) : playerSrc ? (
                 <iframe
-                  key={`${playButton.id}-${playerSrc}-${youtubeReloadKey}`}
+                  key={`${playButton.id}-${playerSrc}`}
                   src={playerSrc}
                   width="100%"
                   height="100%"
@@ -460,14 +452,6 @@ export function EmbeddedPlayerModal({
                 />
               ) : null}
             </div>
-            {youtubeEmbed?.embedUrl ? (
-              <YouTubeInWindowSignIn
-                embedUrl={youtubeEmbed.embedUrl}
-                safeAreaBottom={safeArea.bottom}
-                gutterHeight={youtubeGutter}
-                onReturned={handleYouTubeReturned}
-              />
-            ) : null}
           </div>
         </div>
       )}
