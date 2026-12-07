@@ -10,14 +10,8 @@ const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,64}$/;
 const OPTIONAL_EMBED_PARAMS = ["start", "end", "list"] as const;
 
 /**
- * Set when the viewer starts YouTube sign-in from this webview.
- * pageshow reads it after they come back so the embed reloads with the new cookie.
- */
-export const YOUTUBE_AUTH_RETURN_KEY = "apb-youtube-auth-return";
-
-/**
  * Delegated to the YouTube iframe.
- * `storage-access` lets the embed read the cookie set by an in-window sign-in.
+ * `storage-access` lets the embed use its own cookie partition inside this frame.
  * `identity-credentials-get` lets Google use FedCM inside the frame instead of a popup.
  * The default for identity-credentials-get is same-origin only, so the parent must delegate it.
  */
@@ -79,28 +73,6 @@ export function buildYouTubeEmbedUrl(request: YouTubeEmbedRequest): string {
   }
 
   return embed.toString();
-}
-
-/**
- * Google sign-in as a main-frame navigation.
- * YouTube's own Sign in control uses a new window, which Farcaster opens in the system browser.
- * That browser does not share cookies with the miniapp webview, so the bot check never clears.
- * `continue` must be a YouTube URL; Google rejects every other host.
- */
-export function buildYouTubeInWindowSignInUrl(embedUrl: string): string {
-  readYouTubeVideoId(embedUrl);
-  const embed = new URL(embedUrl);
-  if (embed.origin !== "https://www.youtube.com") {
-    throw new Error(
-      `[youtube-player] In-window sign-in must continue to www.youtube.com, got "${embed.origin}". Rebuild the embed URL first.`
-    );
-  }
-
-  const signIn = new URL("https://accounts.google.com/ServiceLogin");
-  signIn.searchParams.set("service", "youtube");
-  signIn.searchParams.set("continue", embed.href);
-  signIn.searchParams.set("passive", "true");
-  return signIn.toString();
 }
 
 function parseAbsoluteUrl(value: string, label: string): URL {
