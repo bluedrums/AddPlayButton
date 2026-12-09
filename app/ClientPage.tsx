@@ -18,7 +18,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { api } from "@/lib/api"
 import { sdk } from '@farcaster/miniapp-sdk';
 import { buildShareText } from "@/lib/utils";
-import { useMiniKit } from "@coinbase/onchainkit/minikit";
 import { Checkbox } from "@/components/ui/checkbox";
 import { PlaylistCombobox } from "@/components/playlist-combobox";
 import { useWallet } from "@/hooks/use-wallet";
@@ -89,7 +88,6 @@ export default function ClientPage() {
   const [showLogoutDialog, setShowLogoutDialog] = useState(false)
   const defaultSafeArea = { top: 0, bottom: 0, left: 0, right: 0 };
   const [safeArea, setSafeArea] = useState(defaultSafeArea);
-  const { setFrameReady } = useMiniKit();
   const { sendUSDC, isProcessing: isWalletProcessing, clientType, isBase } = useWallet();
   const { isLoading: isClientLoading } = useClientContext();
 
@@ -179,10 +177,8 @@ export default function ClientPage() {
       sdk.actions.ready().catch(err => {
         console.error('Failed to mark Farcaster SDK as ready:', err);
       });
-      // For Base/OnchainKit clients
-      setFrameReady();
     }
-  }, [isLoading, setFrameReady]);
+  }, [isLoading]);
 
   useEffect(() => {
     const fid = params.get('fid');

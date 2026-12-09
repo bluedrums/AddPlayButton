@@ -1,12 +1,9 @@
 import { sql } from '@vercel/postgres';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { verifySession } from '@/lib/session';
+import { getSession } from '@/lib/session';
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get('session')?.value;
-  const session = await verifySession(sessionCookie);
+  const session = await getSession();
   if (!session.isAuthenticated || !session.user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
   }
@@ -51,9 +48,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get('session')?.value;
-  const session = await verifySession(sessionCookie);
+  const session = await getSession();
   if (!session.isAuthenticated || !session.user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
   }
@@ -78,9 +73,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get('session')?.value;
-  const session = await verifySession(sessionCookie);
+  const session = await getSession();
   if (!session.isAuthenticated || !session.user) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
   }
@@ -116,9 +109,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-    const cookieStore = await cookies();
-    const sessionCookie = cookieStore.get('session')?.value;
-    const session = await verifySession(sessionCookie);
+    const session = await getSession();
     if (!session.isAuthenticated || !session.user) {
       return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
     }
