@@ -1,5 +1,3 @@
-import { buildEmbedPermissionsPolicy } from "./lib/embed-permissions-policy.mjs";
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async headers() {
@@ -8,9 +6,8 @@ const nextConfig = {
         source: '/:path*',
         headers: [
           {
-            // Empty allowlists disable media and sign-in for every embed. See lib/embed-permissions-policy.mjs.
             key: 'Permissions-Policy',
-            value: buildEmbedPermissionsPolicy(),
+            value: 'encrypted-media=(), fullscreen=(), autoplay=()',
           },
         ],
       },

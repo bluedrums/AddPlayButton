@@ -1,8 +1,6 @@
 "use client"
 
-import { useState, useEffect, useLayoutEffect, useCallback } from "react"
-import { YouTubeInWindowSignIn } from "@/components/youtube-in-window-signin"
-import { buildYouTubeEmbedUrl, isYouTubePlatform, YOUTUBE_IFRAME_ALLOW } from "@/lib/youtube-player"
+import { useState, useEffect, useLayoutEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
@@ -76,21 +74,6 @@ export function EmbeddedPlayerModal({
   const [copied, setCopied] = useState(false)
   const [isFullOverlay, setIsFullOverlay] = useState(false); // New state for full-overlay mode
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [youtubeReloadKey, setYoutubeReloadKey] = useState(0)
-  const handleYouTubeReturned = useCallback(() => {
-    setYoutubeReloadKey((key) => key + 1)
-  }, [])
-  const youtubeEmbed = resolveYouTubeEmbed(isOpen, playButton.platform, playButton.embedUrl)
-  const playerError = youtubeEmbed?.error ?? null
-
-  useEffect(() => {
-    if (playerError === null) {
-      return
-    }
-    console.error("❌ " + playerError)
-    toast.error(playerError)
-    throw new Error(playerError)
-  }, [playerError])
 
   // Reset state when modal opens/closes
   useEffect(() => {
@@ -358,12 +341,8 @@ export function EmbeddedPlayerModal({
     return normalized === "youtube" || normalized === "vimeo"
   }
 
-  const playerSrc = youtubeEmbed ? youtubeEmbed.embedUrl : playButton.embedUrl
-  // YouTube needs a row under the video for in-window sign-in. That control has to live
-  // outside the iframe: the bot-check button inside the frame opens the system browser.
-  const youtubeGutter = 76
-  const controlGutterBottom = youtubeEmbed ? youtubeGutter : isVideoEmbedPlatform(playButton.platform) ? 56 : 10
-  const iframeAllow = youtubeEmbed ? YOUTUBE_IFRAME_ALLOW : "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+  // Extra bottom room so touch controls remain easy to hit on mobile.
+  const controlGutterBottom = isVideoEmbedPlatform(playButton.platform) ? 56 : 10
 
   return (
     <>
@@ -433,70 +412,26 @@ export function EmbeddedPlayerModal({
             
             {/* Embedded Player - takes up the whole available space without overflow */}
             <div className="w-full h-full overflow-hidden">
-              {playerError ? (
-                <div role="alert" className="flex h-full items-center px-6 text-sm leading-5 text-white">
-                  {playerError}
-                </div>
-              ) : playerSrc ? (
-                <iframe
-                  key={`${playButton.id}-${playerSrc}-${youtubeReloadKey}`}
-                  src={playerSrc}
-                  width="100%"
-                  height="100%"
-                  frameBorder="0"
-                  allow={iframeAllow}
-                  allowFullScreen
-                  // Modal content should load immediately; lazy iframes can stall in some webviews.
-                  loading="eager"
-                  referrerPolicy={
-                    youtubeEmbed
-                      ? "strict-origin-when-cross-origin"
-                      : getEmbedReferrerPolicy(playButton.embedUrl)
-                  }
-                  seamless={isBandcampEmbed(playButton.embedUrl) ? true : undefined}
-                  scrolling="no"
-                  className="block w-full h-full overflow-hidden"
-                  title={`${playButton.title} - ${playButton.platform} Player`}
-                />
-              ) : null}
-            </div>
-            {youtubeEmbed?.embedUrl ? (
-              <YouTubeInWindowSignIn
-                embedUrl={youtubeEmbed.embedUrl}
-                safeAreaBottom={safeArea.bottom}
-                gutterHeight={youtubeGutter}
-                onReturned={handleYouTubeReturned}
+              <iframe
+                key={`${playButton.id}-${playButton.embedUrl}`}
+                src={playButton.embedUrl}
+                width="100%"
+                height="100%"
+                frameBorder="0"
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                allowFullScreen
+                // Modal content should load immediately; lazy iframes can stall in some webviews.
+                loading="eager"
+                referrerPolicy={getEmbedReferrerPolicy(playButton.embedUrl)}
+                seamless={isBandcampEmbed(playButton.embedUrl) ? true : undefined}
+                scrolling="no"
+                className="block w-full h-full overflow-hidden"
+                title={`${playButton.title} - ${playButton.platform} Player`}
               />
-            ) : null}
+            </div>
           </div>
         </div>
       )}
     </>
   )
-}
-
-interface ResolvedYouTubeEmbed {
-  embedUrl: string | null
-  error: string | null
-}
-
-function resolveYouTubeEmbed(isOpen: boolean, platform: string, embedUrl: string): ResolvedYouTubeEmbed | null {
-  if (!isOpen || !isYouTubePlatform(platform)) {
-    return null
-  }
-  if (typeof window === "undefined") {
-    return { embedUrl: null, error: null }
-  }
-  try {
-    return {
-      embedUrl: buildYouTubeEmbedUrl({
-        embedUrl,
-        parentOrigin: window.location.origin,
-      }),
-      error: null,
-    }
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error)
-    return { embedUrl: null, error: msg }
-  }
 }
