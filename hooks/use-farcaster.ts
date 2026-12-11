@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { FarcasterUser } from '@/lib/farcaster';
-import { api, clearCsrfToken } from '@/lib/api';
+import { api, clearCsrfToken, SESSION_TOKEN_KEY } from '@/lib/api';
 import { sdk } from '@farcaster/miniapp-sdk';
+import { readMiniAppUser } from '@/lib/miniapp-user';
 
 export function useFarcaster() {
   const [user, setUser] = useState<FarcasterUser | null>(null);
@@ -21,10 +22,10 @@ export function useFarcaster() {
       // For mini-apps, we need to use the SDK's authentication flow
       console.log('Getting user context from SDK...');
       const context = await sdk.context;
-      console.log('SDK context:', context);
-      
-      if (!context?.user) {
-        throw new Error('No user context available from Farcaster');
+      console.log('SDK context user fid:', context?.user?.fid);
+      const miniUser = readMiniAppUser(context);
+      if (!miniUser) {
+        throw new Error('No user FID available from this mini app client');
       }
 
       // Verify with our backend
@@ -32,26 +33,24 @@ export function useFarcaster() {
         method: 'POST',
         body: JSON.stringify({
           action: 'miniapp-auth',
-          fid: context.user.fid,
-          username: context.user.username,
-          displayName: context.user.displayName,
-          pfpUrl: context.user.pfpUrl,
-          // Include any other context data that might be useful
+          fid: miniUser.fid,
+          username: miniUser.username,
+          displayName: miniUser.displayName,
+          pfpUrl: miniUser.pfpUrl,
           context: context
         }),
       });
       
-      if (res.success) {
-        console.log('✅ Authentication successful, user:', res.user);
-        setUser(res.user);
-        setIsAuthenticated(true);
-        setError(null);
-        
-        // Store auth state in sessionStorage as backup for iframe context
+      if (res.success && typeof res.token === 'string' && res.token.length > 0) {
+        console.log('✅ Authentication successful, user:', res.user?.fid);
         if (typeof window !== 'undefined') {
+          sessionStorage.setItem(SESSION_TOKEN_KEY, res.token);
           sessionStorage.setItem('farcaster_user', JSON.stringify(res.user));
           sessionStorage.setItem('farcaster_authenticated', 'true');
         }
+        setUser(res.user);
+        setIsAuthenticated(true);
+        setError(null);
       } else {
         throw new Error(res.error || 'Failed to authenticate.');
       }
@@ -66,16 +65,15 @@ export function useFarcaster() {
   const signOut = useCallback(async () => {
     try {
       await api('/api/auth/signout', { method: 'POST' });
-      clearCsrfToken(); // Clear CSRF token cache after signout
-      
-      // Clear sessionStorage
-      if (typeof window !== 'undefined') {
-        sessionStorage.removeItem('farcaster_user');
-        sessionStorage.removeItem('farcaster_authenticated');
-      }
+      clearCsrfToken();
     } catch (error) {
       console.error('Sign out failed:', error);
     } finally {
+      if (typeof window !== 'undefined') {
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+        sessionStorage.removeItem('farcaster_user');
+        sessionStorage.removeItem('farcaster_authenticated');
+      }
       setUser(null);
       setIsAuthenticated(false);
     }
@@ -95,8 +93,9 @@ export function useFarcaster() {
       if (typeof window !== 'undefined') {
         const storedUser = sessionStorage.getItem('farcaster_user');
         const storedAuth = sessionStorage.getItem('farcaster_authenticated');
+        const storedToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
         
-        if (storedUser && storedAuth === 'true') {
+        if (storedUser && storedAuth === 'true' && storedToken) {
           try {
             const user = JSON.parse(storedUser);
             console.log('🔄 Restored auth state from sessionStorage:', user.fid);

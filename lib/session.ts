@@ -1,6 +1,7 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { jwtVerify } from 'jose';
 import { sql } from '@vercel/postgres';
+import { bearerToken } from '@/lib/bearer';
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET_KEY);
 
@@ -41,5 +42,10 @@ export async function verifySession(cookieValue?: string) {
 export async function getSession() {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get('session');
-  return verifySession(sessionCookie?.value);
+  if (sessionCookie?.value) {
+    return verifySession(sessionCookie.value);
+  }
+  // Quilcast's webview does not keep the iframe session cookie. The client sends the same JWT as a bearer token.
+  const headerStore = await headers();
+  return verifySession(bearerToken(headerStore.get('authorization')) ?? undefined);
 }

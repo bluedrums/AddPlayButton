@@ -14,7 +14,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <OnchainKitWrapper
       apiKey={apiKey}
       chain={base}
-      miniKit={{ enabled: true }}
+      // MiniKit auto-connects the frame wallet on load. Quilcast then opens its
+      // wallet and looks up Optimism token balances before anyone asks to pay.
+      // Donations request the wallet themselves.
     >
       <FarcasterProvider>
         {children}

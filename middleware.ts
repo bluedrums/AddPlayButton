@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { jwtVerify } from 'jose';
+import { bearerToken } from '@/lib/bearer';
 
 const JWT_SECRET = new TextEncoder().encode(process.env.JWT_SECRET_KEY);
 
@@ -54,12 +55,13 @@ export async function middleware(request: NextRequest) {
   }
 
   console.log('🔒 Middleware: Protected route, checking authentication');
-  console.log('🍪 All cookies:', request.cookies.getAll());
   const sessionCookie = request.cookies.get('session');
+  const token = sessionCookie?.value ?? bearerToken(request.headers.get('authorization'));
+  const usedBearer = !sessionCookie && token !== null;
   const farcasterFID = request.headers.get('X-Farcaster-FID');
 
-  // In mini-app context, accept FID header as authentication if session cookie is missing
-  if (!sessionCookie && farcasterFID) {
+  // In mini-app context, accept the host FID header as authentication if no session token is present.
+  if (!token && farcasterFID) {
     console.log('🔐 Using Farcaster FID header for authentication:', farcasterFID);
     
     // Pass user fid in headers for use in API routes
@@ -73,13 +75,12 @@ export async function middleware(request: NextRequest) {
     });
   }
 
-  if (!sessionCookie) {
-    console.log('🚫 Middleware: No session cookie found. Access denied.');
+  if (!token) {
+    console.log('🚫 Middleware: No session token found. Access denied.');
     console.log('📍 Request context:', {
       origin: request.headers.get('origin'),
       referer: request.headers.get('referer'),
       host: request.headers.get('host'),
-      cookie: request.headers.get('cookie'),
       farcasterFID: farcasterFID
     });
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
@@ -87,7 +88,7 @@ export async function middleware(request: NextRequest) {
 
   try {
     console.log('🔐 Middleware: Verifying JWT token...');
-    const { payload } = await jwtVerify(sessionCookie.value, JWT_SECRET);
+    const { payload } = await jwtVerify(token, JWT_SECRET);
     const fid = payload.fid as number;
 
     if (!fid) {
@@ -96,9 +97,10 @@ export async function middleware(request: NextRequest) {
 
     console.log(`✅ Middleware: Token valid for user ${fid}`);
     
-    // CSRF Protection: Check for CSRF token on state-changing methods
-    // But exempt certain routes that have their own protection
-    const isCsrfExempt = csrfExemptRoutes.some(
+    // A bearer token is not sent by the browser on its own, so it is not a CSRF vector.
+    // Cookie sessions still need the CSRF check. Quilcast drops the session cookie, so those
+    // requests authenticate with the bearer token returned at sign-in.
+    const isCsrfExempt = usedBearer || csrfExemptRoutes.some(
       (route) => pathname.startsWith(route.path) && route.methods.includes(method)
     );
 

@@ -4,6 +4,8 @@
 // Cache for CSRF token
 let csrfToken: string | null = null;
 
+export const SESSION_TOKEN_KEY = 'farcaster_token';
+
 // Helper to clear CSRF token cache (useful after signout)
 export const clearCsrfToken = () => {
   csrfToken = null;
@@ -45,19 +47,13 @@ export const api = async (url: string, options: RequestInit = {}) => {
       }
     }
     
-    // In mini-app context, include user FID from sessionStorage as backup
-    let fidHeader = {};
+    // Quilcast does not keep the iframe session cookie. Send the sign-in JWT instead.
+    // The server checks this token and sets x-user-fid itself. A client-supplied FID is not trusted.
+    let authHeader: Record<string, string> = {};
     if (typeof window !== 'undefined') {
-      const storedUser = sessionStorage.getItem('farcaster_user');
-      if (storedUser) {
-        try {
-          const user = JSON.parse(storedUser);
-          if (user.fid) {
-            fidHeader = { 'x-user-fid': user.fid.toString() };
-          }
-        } catch (err) {
-          // Ignore parse errors
-        }
+      const token = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      if (token) {
+        authHeader = { Authorization: `Bearer ${token}` };
       }
     }
   
@@ -68,7 +64,7 @@ export const api = async (url: string, options: RequestInit = {}) => {
       headers: {
         ...defaultOptions.headers,
         ...csrfHeader,
-        ...fidHeader,
+        ...authHeader,
         ...options.headers,
       },
     };
@@ -97,6 +93,9 @@ export const api = async (url: string, options: RequestInit = {}) => {
       const safeOptions = JSON.parse(JSON.stringify(mergedOptions));
       if (safeOptions.body && safeOptions.body.length > 200) {
           safeOptions.body = safeOptions.body.substring(0, 200) + '... (truncated)';
+      }
+      if (safeOptions.headers && typeof safeOptions.headers === 'object' && 'Authorization' in safeOptions.headers) {
+          safeOptions.headers.Authorization = '[redacted]';
       }
 
       console.error(`API Error: ${response.status} ${errorMessage}`, {

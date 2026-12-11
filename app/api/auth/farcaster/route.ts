@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { SignJWT } from "jose"
 import { sql } from "@vercel/postgres"
+import { readMiniAppUser } from "@/lib/miniapp-user"
 
 // Farcaster auth verification endpoint
 export async function POST(request: NextRequest) {
@@ -36,19 +37,31 @@ export async function POST(request: NextRequest) {
         host: request.headers.get('host')
       })
       
-      if (!fid || !username) {
+      const contextUser = context && typeof context === "object" && "user" in context && context.user && typeof context.user === "object"
+        ? context.user as Record<string, unknown>
+        : {}
+      const miniUser = readMiniAppUser({
+        user: {
+          ...contextUser,
+          ...(fid !== undefined && fid !== null ? { fid } : {}),
+          ...(typeof username === "string" ? { username } : {}),
+          ...(typeof displayName === "string" ? { displayName } : {}),
+          ...(typeof pfpUrl === "string" ? { pfpUrl } : {}),
+        },
+      })
+      if (!miniUser) {
         return NextResponse.json(
           { success: false, error: "Missing required user data from mini-app context" },
           { status: 400 }
         )
       }
 
-      // Create user data from mini-app context
+      // Create user data from mini-app context. Quilcast often has an FID and no username.
       const user = {
-        fid,
-        username,
-        displayName: displayName || username,
-        pfpUrl: pfpUrl || null,
+        fid: miniUser.fid,
+        username: miniUser.username,
+        displayName: miniUser.displayName,
+        pfpUrl: miniUser.pfpUrl || null,
         custodyAddress: context?.user?.custodyAddress || null,
         verifications: context?.user?.verifications || [],
       }
@@ -67,10 +80,16 @@ export async function POST(request: NextRequest) {
           VALUES (${user.fid}, ${user.username}, ${user.displayName}, ${user.pfpUrl}, ${user.custodyAddress}, ${JSON.stringify(user.verifications || [])})
           ON CONFLICT (fid)
           DO UPDATE SET
-            username = EXCLUDED.username,
-            display_name = EXCLUDED.display_name,
-            pfp_url = EXCLUDED.pfp_url,
-            custody_address = EXCLUDED.custody_address,
+            username = CASE
+              WHEN EXCLUDED.username LIKE 'fid-%' AND users.username NOT LIKE 'fid-%' THEN users.username
+              ELSE EXCLUDED.username
+            END,
+            display_name = CASE
+              WHEN EXCLUDED.display_name LIKE 'fid-%' AND users.display_name NOT LIKE 'fid-%' THEN users.display_name
+              ELSE EXCLUDED.display_name
+            END,
+            pfp_url = COALESCE(EXCLUDED.pfp_url, users.pfp_url),
+            custody_address = COALESCE(EXCLUDED.custody_address, users.custody_address),
             verifications = EXCLUDED.verifications;
         `;
         console.log(`User ${fid} saved to database.`);
@@ -79,7 +98,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: false, error: "Database error: " + (dbError instanceof Error ? dbError.message : String(dbError)) }, { status: 500 });
       }
       
-      const response = NextResponse.json({ success: true, user })
+      const response = NextResponse.json({ success: true, user, token })
       response.cookies.set("session", token, {
         httpOnly: true,
         secure: true, // Always true for iframe context
@@ -161,7 +180,7 @@ export async function POST(request: NextRequest) {
         .setExpirationTime('24h')
         .sign(JWT_SECRET);
 
-      const response = NextResponse.json({ success: true, user });
+      const response = NextResponse.json({ success: true, user, token });
       response.cookies.set('session', token, {
         httpOnly: true,
         secure: true,
